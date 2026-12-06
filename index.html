@@ -559,6 +559,7 @@
 
     <footer>
       음원: Philharmonia Orchestra Sound Samples · FluidR3 (마림바/실로폰/글로켄슈필/팀파니) ·
+      Salamander Grand Piano (Alexander Holm, CC BY 3.0) ·
       오디오 엔진: Tone.js<br />
       GitHub Pages: <a href="https://dodossaem.github.io/music-creation-explorer/" style="color:var(--accent)">dodossaem.github.io/music-creation-explorer</a>
     </footer>
@@ -655,11 +656,12 @@
         demo: ["D4","E4","F4","G4"], melody: ["D4","E4","F4","G4","A4","B4","C5","D5","C5","B4","A4","G4"],
       },
       {
-        id: "piano", folder: null, category: "string", name: "피아노", icon: "🎹",
-        group: "현악기 · 합성음", desc: "명확한 음정과 풍부한 화성으로 분위기를 잡기 좋은 소리",
+        id: "piano", folder: "piano", category: "string", name: "피아노", icon: "🎹",
+        group: "건반악기 · 실음원", desc: "명확한 음정과 풍부한 화성으로 분위기를 잡기 좋은 소리",
         tags: ["맑음", "진지함", "평화"],
-        urls: null, demo: ["C3","E3","G3","C4"], melody: MELODY_MID,
-        synthOnly: true,
+        // Salamander Grand Piano: 단3도마다 녹음된 음을 Tone.Sampler가 옮겨서 나머지 음을 만들어요
+        urls: noteUrls(["A1","C2","Ds2","Fs2","A2","C3","Ds3","Fs3","A3","C4","Ds4","Fs4","A4","C5","Ds5","Fs5","A5","C6","Ds6","Fs6","A6","C7"]),
+        sparse: true, demo: ["C3","E3","G3","C4"], melody: MELODY_MID,
       },
       {
         id: "flute", folder: "flute",
@@ -974,7 +976,7 @@
     /** 샘플러에 실제로 올린 음만 반환. 같은 음이름(도/레/…)이면 옥타브만 맞춤 */
     function resolvePlayable(note, inst) {
       const wanted = toToneNote(note);
-      if (!inst || inst.synthOnly || !inst.urls) return wanted;
+      if (!inst || inst.synthOnly || inst.sparse || !inst.urls) return wanted;
       const keys = Object.keys(inst.urls);
       if (keys.includes(wanted)) return wanted;
       let target;
@@ -1137,6 +1139,14 @@
       }).toDestination();
     }
 
+    // 건반과 음계는 피아노 실음원으로 쳐요. 아직 못 불러왔으면 합성음으로 대신해요.
+    async function keysVoice() {
+      const sampler = await loadSampler(INSTRUMENTS.find((i) => i.id === "piano"));
+      if (sampler) return sampler;
+      if (!state.piano) state.piano = makeSynth();
+      return state.piano;
+    }
+
     function showAudioGuide(msg) {
       const guide = $("audioGuide");
       guide.classList.add("show");
@@ -1169,6 +1179,7 @@
       try {
         await Tone.start();
         if (!state.piano) state.piano = makeSynth();
+        loadSampler(INSTRUMENTS.find((i) => i.id === "piano"));
         state.audioReady = true;
         setAudioStatus("🔊 소리 준비 완료", "ok");
         hideAudioGuide();
@@ -1591,9 +1602,9 @@
         key.onclick = async () => {
           if (!(await requireAudioReady())) return;
           stopAll();
-          if (!state.piano) state.piano = makeSynth();
+          const voice = await keysVoice();
           setKeyboardActive([note]);
-          state.piano.triggerAttackRelease(toToneNote(note), "8n");
+          voice.triggerAttackRelease(toToneNote(note), 1);
           $("pianoLabel").textContent = `건반: ${note.replace("s", "#")}`;
           const t = setTimeout(() => clearKeyboardActive(), 500);
           state.stopHandles.push(() => clearTimeout(t));
@@ -1729,13 +1740,13 @@
     async function playHarmonyScale() {
       if (!(await requireAudioReady())) return;
       stopAll();
-      if (!state.piano) state.piano = makeSynth();
+      const voice = await keysVoice();
       const { tonic, mode } = keyState, scale = scaleNotes(tonic, mode);
       setPlaying("key-scale");
       setKeyboardScale(scale);
       $("pianoLabel").textContent = `${keyTitle(tonic, mode)} 음계: ${scale.map((n) => pcName(PC_SHARP.indexOf(n.replace(/\d+$/, "")), tonic, mode)).join(" - ")}`;
       const now = Tone.now();
-      scale.forEach((n, i) => state.piano.triggerAttackRelease(toToneNote(n), "8n", now + i * 0.28));
+      scale.forEach((n, i) => voice.triggerAttackRelease(toToneNote(n), 0.6, now + i * 0.28));
       scheduleKeyboard(scale.map((n) => [n]), 280, 240);
     }
 

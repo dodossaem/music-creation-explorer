@@ -27,7 +27,8 @@ python3 -m http.server 8080
 - `vendor/Tone.js` — 오디오 엔진
 - `samples/` — Philharmonia Orchestra 계열 로컬 MP3
   - violin, viola, cello, double-bass, flute, clarinet, trumpet, french-horn, guitar
-  - 피아노는 Tone.js 합성음으로 재생
+  - 피아노는 Salamander Grand Piano(Alexander Holm, CC BY 3.0) 녹음을 씀
+  - 만돌린·밴조는 앞뒤 잡음을 줄이고 음량을 고르게 맞춤, 플루트는 음량을 키움(2026-12-07)
 
 ## 기능
 
