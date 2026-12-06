@@ -443,6 +443,9 @@
     .key-info h3 { margin: 0 0 6px; }
     .key-info .notes { font-size: 0.95rem; color: var(--muted); margin-bottom: 12px; }
     .style-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+    .prog-btns { display: flex; flex-direction: column; gap: 6px; }
+    .prog-btns .btn { white-space: nowrap; }
+    .btn-copy.done { background: #2f6b4f; }
     .prog .emo { display: inline-block; margin-top: 4px; font-size: 0.8rem; color: var(--accent); }
     @media (max-width: 720px) { .key-layout { grid-template-columns: 1fr; } .key-wheel { transform: scale(0.88); margin: -20px auto; } }
   </style>
@@ -549,6 +552,7 @@
           </div>
         </div>
         <div id="progInstrumentMsg" style="margin: 0 0 14px;font-size:0.88rem;color:var(--muted);min-height:1.3em;"></div>
+        <div style="margin: 0 0 10px;font-size:0.88rem;color:var(--muted);">마음에 드는 진행의 <strong>📋 코드 복사</strong>를 누르면 <strong>D단조 · Dm - C - B♭ - A</strong>처럼 코드 이름이 복사돼요. SPACE 기지 음악 설계서의 ④ 코드 진행 칸에 붙여 넣으세요.</div>
         <div class="prog-list" id="progressionList"></div>
       </div>
     </section>
@@ -903,7 +907,7 @@
       return (STYLE_PROGS[mode][style] || []).map((p, i) => {
         const labels = p.ch.map(([off, q]) => pcName(tonic + off, tonic, mode) + QUAL_DISP[q]);
         return { id: `${mode}-${style}-${i}`, title: `${keyTitle(tonic, mode)} · ${p.roman}`, detail: `${p.desc} (${labels.join(" – ")})`,
-          emo: p.emo, chords: p.ch.map(([off, q]) => chordNotes(tonic, off, q)), labels };
+          emo: p.emo, copy: `${keyTitle(tonic, mode).replace(" ", "")} · ${labels.join(" - ")}`, chords: p.ch.map(([off, q]) => chordNotes(tonic, off, q)), labels };
       });
     }
 
@@ -1811,6 +1815,26 @@
       }
     }
 
+    // 코드 이름을 클립보드에 복사해요. 예) "D단조 · Dm - C - B♭ - A"
+    function copyChordText(text, btn) {
+      const done = (ok) => {
+        btn.textContent = ok ? "✓ 복사했어요" : "복사 안 됨";
+        btn.classList.toggle("done", ok);
+        setTimeout(() => { btn.textContent = "📋 코드 복사"; btn.classList.remove("done"); }, 1600);
+      };
+      const fallback = () => {
+        const ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+        ta.remove();
+        if (!ok) window.prompt("아래 코드를 복사하세요 (Ctrl+C)", text);
+        done(ok);
+      };
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => done(true), fallback);
+      else fallback();
+    }
+
     function renderProgressionList() {
       const list = $("progressionList");
       list.innerHTML = "";
@@ -1823,9 +1847,14 @@
             <span>${p.detail}</span>
             ${p.emo ? `<span class="emo">어울리는 감정 예: ${p.emo}</span>` : ""}
           </div>
-          <button class="btn btn-secondary">▶ 아르페지오</button>
+          <div class="prog-btns">
+            <button class="btn btn-secondary btn-play">▶ 아르페지오</button>
+            <button class="btn btn-secondary btn-copy" title="SPACE 기지 ④ 코드 진행 칸에 붙여 넣을 수 있어요">📋 코드 복사</button>
+          </div>
         `;
-        row.querySelector("button").onclick = () => playProgressionObj(p);
+        row.querySelector(".btn-play").onclick = () => playProgressionObj(p);
+        const cb = row.querySelector(".btn-copy");
+        cb.onclick = () => copyChordText(p.copy, cb);
         list.appendChild(row);
       });
     }
