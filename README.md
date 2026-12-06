@@ -29,6 +29,8 @@ python3 -m http.server 8080
   - violin, viola, cello, double-bass, flute, clarinet, trumpet, french-horn, guitar
   - 피아노는 Salamander Grand Piano(Alexander Holm, CC BY 3.0) 녹음을 씀
   - 만돌린·밴조는 앞뒤 잡음을 줄이고 음량을 고르게 맞춤, 플루트는 음량을 키움(2026-12-07)
+  - 모든 낱음 파일의 앞 무음을 잘라 박자가 밀리지 않게 함(2026-12-07)
+- 이모지가 없거나 모양이 다른 악기(만돌린, 목관, 금관 일부, 마림바 등)는 index.html의 `ICON_SVG` 그림으로 보여 줌
 
 ## 기능
 
