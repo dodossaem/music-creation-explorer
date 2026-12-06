@@ -488,7 +488,7 @@
 
       <div class="compare">
         <h2>🔍 악기 비교함 <span id="compareCount">(0/4)</span></h2>
-        <p>담은 악기의 공식 프레이즈(또는 짧은 선율)를 차례로 듣습니다. 최대 4개. (타악기는 제외)</p>
+        <p>담은 악기를 차례로 들어요. 최대 4개. (음높이가 없는 타악기는 제외)</p>
         <div class="chips" id="compareChips"></div>
         <div class="actions" style="grid-template-columns: 1fr 1fr 1fr;">
           <button class="btn btn-primary" id="playCompareBtn">▶ 비교 연주</button>
@@ -1798,7 +1798,7 @@
           <div class="desc">“${inst.desc}”</div>
           <div class="tags">${inst.tags.map((t) => `<span class="tag">${t}</span>`).join("")}</div>
           <button class="btn btn-primary btn-full" data-act="play">
-            ${inst.oneShot ? "▶ 소리 듣기" : inst.phrase ? "♪ 공식 프레이즈" : inst.line ? "♪ 이어진 선율" : "♪ 짧은 선율"}
+            ▶ 듣기
           </button>
           ${canCompare ? `<button class="btn ${inCompare ? "btn-primary" : "btn-ghost"} btn-full" style="margin-top:8px" data-act="compare">
             ${inCompare ? "✓ 비교함에 담김" : "+ 비교함에 담기"}
