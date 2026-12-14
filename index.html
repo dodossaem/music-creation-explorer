@@ -1066,6 +1066,7 @@
       players: {},
       ready: {},
       loadPromises: {},
+      playerLoads: {},
       piano: null,
       stopHandles: [],
       playGen: 0,
@@ -1234,7 +1235,20 @@
       try { player.stop(); } catch (_) {}
     }
 
-    function stopAll() {
+    // 탐색기를 여러 탭에 열어 두어도 소리가 겹치지 않게, 한 탭에서 소리를 내면 다른 탭의 소리를 멈춰요.
+    const TAB_ID = Math.random().toString(36).slice(2);
+    let audioChannel = null;
+    try {
+      audioChannel = new BroadcastChannel("music-explorer-audio");
+      audioChannel.onmessage = (e) => {
+        if (e.data && e.data.type === "stop" && e.data.from !== TAB_ID) stopAll(true);
+      };
+    } catch (_) {}
+
+    function stopAll(fromOtherTab = false) {
+      if (!fromOtherTab && audioChannel) {
+        try { audioChannel.postMessage({ type: "stop", from: TAB_ID }); } catch (_) {}
+      }
       state.playGen += 1;
       const handles = state.stopHandles;
       state.stopHandles = [];
@@ -1438,22 +1452,44 @@
       return { voice: state.piano, real: false, synth: true };
     }
 
+    // 녹음 파일 하나가 다 받아질 때까지 기다려요. 느린 망에서 다 받기 전에 틀면 소리가 안 나요.
+    function getPlayer(key, url, inst) {
+      if (state.players[key]) return Promise.resolve(state.players[key]);
+      if (!state.playerLoads[key]) {
+        $("sampleStatus").textContent = `🎧 ${inst.name} 음원 로딩 중…`;
+        state.playerLoads[key] = new Promise((resolve) => {
+          const done = (player) => {
+            clearTimeout(timer);
+            delete state.playerLoads[key];
+            $("sampleStatus").textContent = player ? `🎧 ${inst.name} 준비 완료` : `⚠️ ${inst.name} 음원 로딩 실패`;
+            resolve(player);
+          };
+          const timer = setTimeout(() => done(null), 30000);
+          const player = new Tone.Player({
+            url,
+            autostart: false,
+            onload: () => { state.players[key] = player; done(player); },
+            onerror: () => done(null),
+          }).toDestination();
+        });
+      }
+      return state.playerLoads[key];
+    }
+
     async function playOneShot(inst) {
       if (!(await requireAudioReady())) return;
       stopAll();
       const gen = state.playGen;
       setPlaying(inst.id);
       const url = `${SAMPLE_BASE}/${inst.folder}/${inst.oneShot}`;
-      if (!state.players[inst.id]) {
-        state.players[inst.id] = new Tone.Player({ url, autostart: false }).toDestination();
-        await Promise.race([
-          Tone.loaded(),
-          new Promise((resolve) => setTimeout(resolve, 5000)),
-        ]);
-      }
+      const player = await getPlayer(inst.id, url, inst);
       if (gen !== state.playGen) return;
-      const player = state.players[inst.id];
-      try { player.start(); } catch (_) { player.restart(); }
+      if (!player) {
+        setPlaying(null);
+        showAudioGuide(`「${inst.name}」 소리를 불러오지 못했어요. 네트워크를 확인한 뒤 다시 눌러 주세요.`);
+        return;
+      }
+      try { player.start(); } catch (_) { try { player.restart(); } catch (e) {} }
       const t = setTimeout(() => setPlaying(null), 1200);
       state.stopHandles.push(() => clearTimeout(t));
     }
@@ -1492,15 +1528,13 @@
       setPlaying(inst.id);
       const key = "phrase-" + inst.id;
       const url = `${SAMPLE_BASE}/${inst.folder}/${inst.phrase}`;
-      if (!state.players[key]) {
-        state.players[key] = new Tone.Player({ url, autostart: false }).toDestination();
-        await Promise.race([
-          Tone.loaded(),
-          new Promise((resolve) => setTimeout(resolve, 8000)),
-        ]);
-      }
+      const player = await getPlayer(key, url, inst);
       if (gen !== state.playGen) return 0;
-      const player = state.players[key];
+      if (!player) {
+        setPlaying(null);
+        showAudioGuide(`「${inst.name}」 녹음을 불러오지 못했어요. 네트워크를 확인한 뒤 다시 눌러 주세요.`);
+        return 0;
+      }
       try { player.start(); }
       catch (_) { try { player.restart(); } catch (e) {} }
       const dur = (player.buffer && player.buffer.duration) ? player.buffer.duration : 10;
@@ -1844,29 +1878,31 @@
       if (!state.compare.length) return;
       if (!(await requireAudioReady())) return;
       stopAll();
+      // 다른 버튼을 누르면(stopAll) 기다리던 다음 악기로 넘어가지 않고 멈춰요.
+      const wait = (ms) => new Promise((r) => {
+        const t = setTimeout(() => r(true), ms);
+        state.stopHandles.push(() => { clearTimeout(t); r(false); });
+      });
       for (const id of state.compare) {
         const inst = INSTRUMENTS.find((i) => i.id === id);
-        setPlaying(id);
         if (inst.phrase) {
+          const expect = state.playGen + 1; // playPhrase가 stopAll을 한 번 불러요
           const dur = await playPhrase(inst);
-          await new Promise((r) => {
-            const t = setTimeout(r, (dur || 8) * 1000 + 350);
-            state.stopHandles.push(() => clearTimeout(t));
-          });
-          if (!state.playingId) break;
+          if (state.playGen !== expect || !dur) return;
+          if (!(await wait(dur * 1000 + 350))) return;
           continue;
         }
         if (inst.line) {
+          const expect = state.playGen + 1;
           await playNotes(inst, inst.line.notes, inst.line.dur, inst.line.step);
-          const total = (inst.line.step * Math.max(inst.line.notes.length - 1, 0) + inst.line.dur) * 1000 + 400;
-          await new Promise((r) => {
-            const t = setTimeout(r, total);
-            state.stopHandles.push(() => clearTimeout(t));
-          });
-          if (!state.playingId) break;
+          if (state.playGen !== expect) return;
+          if (!(await wait((inst.line.step * Math.max(inst.line.notes.length - 1, 0) + inst.line.dur) * 1000 + 400))) return;
           continue;
         }
+        const gen = state.playGen;
+        setPlaying(id);
         const { voice, real } = await getVoice(inst, { allowFallback: false });
+        if (state.playGen !== gen) return;
         if (!voice || (!inst.synthOnly && !real)) {
           showAudioGuide(`「${inst.name}」음원을 불러오지 못해 비교 연주를 중단했습니다.`);
           setPlaying(null);
@@ -1875,16 +1911,14 @@
         setRelease(voice, RINGING.has(inst.id) ? 0.9 : 0.35);
         const now = Tone.now();
         inst.melody.forEach((n, i) => {
-          voice.triggerAttackRelease(toToneNote(n), MELODY_NOTE_SEC, now + i * MELODY_STEP_SEC);
+          voice.triggerAttackRelease(resolvePlayable(n, inst), MELODY_NOTE_SEC, now + i * MELODY_STEP_SEC);
         });
-        await new Promise((r) => {
-          const t = setTimeout(r, inst.melody.length * MELODY_STEP_SEC * 1000 + MELODY_NOTE_SEC * 1000 + 400);
-          state.stopHandles.push(() => clearTimeout(t));
-        });
-        if (!state.playingId) break;
+        if (!(await wait(inst.melody.length * MELODY_STEP_SEC * 1000 + MELODY_NOTE_SEC * 1000 + 400))) return;
+        stopAll();
       }
       setPlaying(null);
     }
+
 
     async function playHarmonyScale() {
       if (!(await requireAudioReady())) return;
